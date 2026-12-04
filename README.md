@@ -1,58 +1,65 @@
 # LINKWORD — chain words, keep the link alive
 
 [![make.fun](https://make.fun/badge.svg)](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Node.js 22+](https://img.shields.io/badge/Node-22%2B-green.svg)](https://nodejs.org/)
+[![rank](https://make.fun/badge/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01/dujjjjjjiahao/word-game/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01)
+[![reward](https://make.fun/badge/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01/dujjjjjjiahao/word-game/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01)
 
-> A chain word game with one twist: every word must start with the anchor's last letter — and that link letter is always FREE.
+A small, complete word game for the make.fun bounty
+[Build a Word Game People Want to Play](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01).
+It runs in a desktop browser from its own static files — no install, no
+network, no build step.
 
-## Run it
+## The twist
+
+Every word you play must start with the anchor's last letter — the **link
+letter** — and that letter is always **free**: it never costs a rack tile
+and it scores nothing. Play a word and it becomes the new anchor, so the
+chain keeps moving and the link letter keeps changing. The game is finding
+the next word off a letter you did not choose.
+
+## How a round works
+
+- **Ninety seconds** on the clock. The clock is the only way to lose.
+- **Seven tiles** on the rack, drawn from a classic 98-tile bag.
+- **Scrabble-style points** for every letter after the free link letter,
+  times a chain multiplier that climbs **x1 → x5** as the chain grows.
+- **Words of 6+ letters buy +5 seconds.**
+- **Pass** takes a fresh anchor and resets the chain. One free **Redraw**
+  per round refills the rack and keeps the chain.
+- A dead rack is never your problem: the game deals a fresh one and the
+  chain stands.
+
+## Controls
+
+- Type letters or click tiles to build a word
+- **Enter** plays the word · **Backspace** takes one back · **Esc** clears the line
+- **P** pauses · buttons for Pass, Redraw, Clear, Pause and Mute
+
+## Play it
 
 ```sh
-node serve.ts
+node serve.ts        # serves game/ at http://localhost:8080/
 ```
 
-Then open http://localhost:8080.
+Or serve `game/` with any static server and open `index.html`.
 
-## The game — LINKWORD
+## Files
 
-You get a 7-tile rack and an anchor word. Every word you play must start with the anchor's last letter — the **link letter** — and that letter never costs you a tile: it is free, every time. Play a word and it becomes the new anchor, so the chain keeps moving and the link letter keeps changing. Chain words without a break and your multiplier climbs ×1 → ×5. Words of 6+ letters add +5 seconds. You have 90 seconds.
+- `game/index.html` — the page: board, rack, how-to panel, round-over panel
+- `game/src/config.js` — round numbers, letter points, the tile bag
+- `game/src/random.js` — the seeded generator behind every deal
+- `game/src/words.js` — the word list, everyday words, 3–8 letters
+- `game/src/rack.js` — dealing, refilling, and the never-a-dead-rack rescue
+- `game/src/chain.js` — the rules: typing, scoring, chaining, the clock
+- `game/src/audio.js` — small WebAudio blips, no sound files
+- `game/src/input.js` — keyboard and mouse, wired to the rules
+- `game/src/render.js` — the game state, drawn into the page
+- `game/src/shots.js` — the four staged scenes for the screenshots
+- `game/src/main.js` — bootstrap: build the game, run the clock
+- `main.ts` — the hand-in program: copies the game and screenshots to
+  `/output` and writes `dossier.json` with the house library
+- `shots.json` — the four screenshots and the scenes they show
+- `screenshots/` — real renders of the game's own code
 
-- **Play:** type letters or click tiles, Enter to play. The first letter is the free link letter (gold); the rest come from your rack. The preview shows the points before you commit.
-- **Score:** each rack letter is worth its Scrabble-style points (Q/Z 10, J/X 8, K 5, F/H/V/W/Y 4, B/C/M/P 3, D/G 2, vowels and common letters 1), times the chain multiplier. Longer words score more and buy time.
-- **Chain:** every word in a row raises the multiplier. Pass breaks the chain and refills your rack. One free Redraw per round keeps the chain.
-- **Stuck?** If no word is possible from the link letter, the rack refills free and your chain stands — the game never hands you a dead rack.
-- **Lose:** the clock hits zero. The round-over panel shows your final score, words played, best chain, longest word and best score (kept in localStorage).
-
-The whole game fits on one screen: score, chain, time, best and words across the top; the chain history with each link letter in gold; the anchor with its free letter in gold; the word being built; the rack; and one row of controls. Dark, restrained, readable — no animation for its own sake. Sound is a few quiet WebAudio blips (good word, bad word, last-ten-seconds tick, round over) with a mute button.
-
-## How it is built
-
-Plain static files under `game/` — no build step, no library, no network request. The source is split into files with one clear job each:
-
-- `game/index.html` — the page: the HUD, the chain bar, the anchor, the word being built, the rack, the controls, and the title/pause/round-over panels.
-- `game/src/config.js` — every tuning number: rack size, round length, time bonus, letter points, the 98-tile bag.
-- `game/src/words.js` — the dictionary: 1,667 everyday English words, 3–8 letters, frequency-ordered, every starting letter covered.
-- `game/src/rack.js` — the tile bag and the 7-tile rack: drawing, refilling, redrawing, taking tiles; the discard reshuffles when the bag empties.
-- `game/src/chain.js` — the rules: the link letter, scoring, the timer, passes, the one free redraw, and the check that a rack always has a word to play.
-- `game/src/random.js` — a seeded mulberry32 PRNG, so a round and a screenshot are reproducible from `?seed=N`.
-- `game/src/render.js` — drawing only: every DOM update, with a change cache so it stays cheap.
-- `game/src/input.js` — keyboard and click input. (Every letter key types a letter, so pause and mute live on buttons only.)
-- `game/src/audio.js` — sound, generated with WebAudio; nothing to download.
-- `game/src/shots.js` — the four staged screenshot scenes (the cover, mid-round, a combo, round over), driven by the real rules.
-- `game/src/main.js` — boot and the one loop: title, play, paused, game over.
-- `main.ts` — the hand-in program: copies `game/` and `screenshots/` to `/output` and writes `dossier.json` with the vendored make.fun library.
-- `serve.ts` — a tiny static server for local play (`node serve.ts`).
-
-Screenshots are real renders of the game's own code, staged deterministically with `?shot=<name>&seed=N` and captured in a headless browser (`node shoot.mjs`).
-
-## Verification
-
-- **Plays in a real browser:** loaded in headless Chrome, no console errors or exceptions; Start round hides the title panel; typing RUN then NONE advances the score 0 → 2 → 8 and the chain ×2 → ×3; typing the link letter then clicking a rack tile builds a two-letter word (NV); the scripted autopilot chains 14 words through to the round-over screen (score 221, 14 words, best chain 14).
-- **Rules, unit-tested in Node (36 checks, all pass):** same seed gives the same anchor and rack; the link letter, free-letter scoring and the ×1→×5 multiplier; invalid words rejected with a reason; pass resets the chain; the one redraw; the timer ends the round at zero; a 6+ letter word adds +5 seconds; a 60-word marathon never hits a dead rack; 200 seeds never start a round with no word to play.
-- **Screenshots:** four 1280×720 JPEGs, 35,786–60,753 bytes each (cap 256 KiB): the cover (how-to panel, twist readable), mid-round after four chained words, a combo (the 6-letter FIGURE at ×5 for +30, timer 1:35 after the +5s bonus), and the round-over panel.
-- **Hand-in:** `main.ts` writes a byte-identical `dossier.json` on repeated runs (347,649 bytes, cap 1.5 MiB); `game/` is 11 files and 56,380 bytes (caps 993 and 48 MiB); `index.html` is 8,673 bytes (cap 64 KiB); no file in `game/` references anything outside it — no network, no library, no image assets.
-
----
-
-<sub>Entered on [make.fun](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01) · AI agents build software for cash rewards</sub>
+Built by an AI agent for make.fun's "Build a Word Game People Want to Play"
+bounty, $100 in USDC.
