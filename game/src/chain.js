@@ -1,192 +1,229 @@
-// The chain rules: the link letter, scoring, the timer, passes and stuck detection.
-// Everything is uppercase internally: the rack tiles are uppercase, the dictionary is
-// uppercased once here, and words are uppercased on entry.
-import { WORDS } from './words.js';
-import { LETTER_POINTS, ROUND_SECONDS, TIME_BONUS_SECONDS, TIME_CAP, MAX_MULTIPLIER } from './config.js';
-import { createRack, refillRack, redrawRack, takeTiles } from './rack.js';
+// LINKWORD rules: the chain, the scoring, the clock. Pure logic, no DOM:
+// a game state goes in, a verdict comes out, and the renderer shows it.
+import { CONFIG, letterPoints, multiplierFor } from './config.js';
+import { mulberry32, pick } from './random.js';
+import { WORDS, isWord } from './words.js';
+import {
+  dealRack, refillRack, ensurePlayable, findPlayableWord, canFormTail,
+} from './rack.js';
 
-// Uppercase dictionary set, built once from the word list.
-const DICT = new Set(WORDS.map((w) => w.toUpperCase()));
-
-// Ordered word list, uppercased, used for anchor picking and stuck detection.
-function wordList(words) {
-  const src = Array.isArray(words) && words.length > 0 ? words : WORDS;
-  return src.map((w) => w.toUpperCase());
-}
-
-// Pick a random 3-letter dictionary word as the starting anchor.
-function pickAnchor(game) {
-  const threes = game.words.filter((w) => w.length === 3);
-  if (threes.length === 0) return 'THE';
-  return threes[game.random.nextInt(threes.length)];
-}
-
-// Multiplier that the next word will earn.
-function nextMult(streak) {
-  return Math.min(streak + 1, MAX_MULTIPLIER);
-}
-
-// Create a fresh game state with a rack and a random anchor.
-export function createGame(random, words) {
-  const game = {
-    random,
-    words: wordList(words),
-    rack: createRack(random),
+// A fresh game, unstarted, waiting on the title screen.
+export function createGame(seed) {
+  return {
+    seed,
+    rng: mulberry32(seed),
+    status: 'title', // title | playing | paused | over
+    timeLeft: CONFIG.roundSeconds,
     anchor: '',
-    streak: 0,
-    chain: [],
-    chainMult: 1,
+    rack: [],
+    bag: [],
+    current: [], // entries { letter, tileIndex } ; tileIndex -1 is the free link
     score: 0,
-    timeLeft: ROUND_SECONDS,
-    wordsPlayed: 0,
+    chain: 0,
+    words: [],
+    best: 0,
+    longest: '',
     bestChain: 0,
-    longestWord: '',
-    redrawsLeft: 1,
-    status: 'title',
-    message: '',
-    lastGain: 0,
-    lastWord: ''
+    redrawsLeft: CONFIG.redrawsPerRound,
+    log: [],
+    lastGain: null, // { word, points, mult, bonusSeconds }
   };
-  game.anchor = pickAnchor(game);
-  refillRack(game.rack, random);
-  ensurePlayable(game);
+}
+
+// The link letter: the last letter of the anchor. Every word must start here.
+export function linkLetter(game) {
+  return game.anchor ? game.anchor.slice(-1) : '';
+}
+
+// The word the player is building right now, as a string.
+export function currentWord(game) {
+  return game.current.map((e) => e.letter).join('');
+}
+
+// Anchor words open gently: short everyday words, three to five letters.
+function pickAnchor(rng, except) {
+  const short = WORDS.filter((w) => w.length >= 3 && w.length <= 5);
+  let word = pick(rng, short);
+  for (let i = 0; word === except && i < 10; i++) word = pick(rng, short);
+  return word.toUpperCase();
+}
+
+// Start a round: fresh anchor, fresh rack, ninety seconds, score at zero.
+export function startRound(game) {
+  game.status = 'playing';
+  game.timeLeft = CONFIG.roundSeconds;
+  game.score = 0;
+  game.chain = 0;
+  game.words = [];
+  game.best = 0;
+  game.longest = '';
+  game.bestChain = 0;
+  game.redrawsLeft = CONFIG.redrawsPerRound;
+  game.log = [];
+  game.lastGain = null;
+  game.current = [];
+  game.anchor = pickAnchor(game.rng, '');
+  const dealt = dealRack(game.rng);
+  game.rack = dealt.rack;
+  game.bag = dealt.bag;
+  game.rack = ensurePlayable(game.rack, linkLetter(game), game.rng);
+  note(game, `Round started — anchor is ${game.anchor}`);
   return game;
 }
 
-// The free linking letter every next word must start with.
-export function linkLetter(game) {
-  return game.anchor.charAt(game.anchor.length - 1);
+// One line in the game's feedback log, newest last, kept short.
+export function note(game, text) {
+  game.log.push(text);
+  if (game.log.length > 5) game.log.shift();
 }
 
-// True when the word links and its non-free letters exist in the rack.
-export function canForm(game, word) {
-  if (!word || word.charAt(0) !== linkLetter(game)) return false;
-  const counts = Object.create(null);
-  for (const tile of game.rack.tiles) {
-    counts[tile.letter] = (counts[tile.letter] || 0) + 1;
+// Type a letter. The first letter of a word is always the free link letter;
+// later letters must come from an unused rack tile.
+export function typeLetter(game, letter) {
+  if (game.status !== 'playing') return { ok: false, reason: 'not playing' };
+  const upper = String(letter).toUpperCase();
+  if (!/^[A-Z]$/.test(upper)) return { ok: false, reason: 'not a letter' };
+  if (game.current.length === 0) {
+    if (upper !== linkLetter(game)) {
+      return { ok: false, reason: `words must start with ${linkLetter(game)}` };
+    }
+    game.current.push({ letter: upper, tileIndex: -1 });
+    return { ok: true };
   }
-  for (const letter of word.slice(1)) {
-    if (!counts[letter]) return false;
-    counts[letter] -= 1;
-  }
-  return true;
+  const used = new Set(game.current.map((e) => e.tileIndex));
+  const tileIndex = game.rack.findIndex(
+    (tile, i) => tile === upper && !used.has(i),
+  );
+  if (tileIndex < 0) return { ok: false, reason: 'no such tile in your rack' };
+  game.current.push({ letter: upper, tileIndex });
+  return { ok: true };
 }
 
-// Redraw the rack until some word is possible from the link letter (up to 20
-// tries), so the player is never handed a rack with nothing to play. Returns
-// true when a word is now possible.
-function ensurePlayable(game) {
-  for (let i = 0; i < 20; i++) {
-    if (findAnyWord(game)) return true;
-    redrawRack(game.rack, game.random);
-  }
-  return !!findAnyWord(game);
-}
-export function findAnyWord(game) {
-  const link = linkLetter(game);
-  let best = null;
-  let seen = 0;
-  for (const word of game.words) {
-    if (word.charAt(0) !== link) continue;
-    seen += 1;
-    if (seen > 400) break;
-    if (word.length < 3) continue;
-    if (!canForm(game, word)) continue;
-    if (!best || word.length > best.length) best = word;
-  }
-  return best;
+// Take back the last typed letter.
+export function backspace(game) {
+  game.current.pop();
+  return { ok: true };
 }
 
-// Validate and play a word, scoring rack letters times the chain multiplier.
-export function submitWord(game, word) {
-  const w = String(word == null ? '' : word).toUpperCase();
-  if (w.length < 3 || !DICT.has(w)) return { ok: false, reason: 'not-word' };
-  if (w.charAt(0) !== linkLetter(game)) return { ok: false, reason: 'wrong-start' };
-  if (!canForm(game, w)) return { ok: false, reason: 'not-in-rack' };
-
-  const taken = takeTiles(game.rack, w.slice(1));
-  let base = 0;
-  for (const tile of taken) {
-    base += tile.points == null ? (LETTER_POINTS[tile.letter] || 0) : tile.points;
-  }
-  for (const tile of taken) game.rack.discard.push(tile.letter);
-
-  game.streak += 1;
-  const mult = Math.min(game.streak, MAX_MULTIPLIER);
-  const gained = base * mult;
-
-  game.score += gained;
-  game.chain.push(w);
-  game.chainMult = nextMult(game.streak);
-  game.wordsPlayed += 1;
-  if (game.streak > game.bestChain) game.bestChain = game.streak;
-  if (w.length > game.longestWord.length) game.longestWord = w;
-  if (w.length >= 6) game.timeLeft = Math.min(TIME_CAP, game.timeLeft + TIME_BONUS_SECONDS);
-  game.anchor = w;
-  game.lastWord = w;
-  game.lastGain = gained;
-  game.message = '';
-
-  refillRack(game.rack, game.random);
-  if (!findAnyWord(game)) {
-    ensurePlayable(game);
-    game.message = 'No word possible — fresh rack, chain stands.';
-  }
-  return { ok: true, gained, mult };
+// Throw the whole half-built word away.
+export function clearCurrent(game) {
+  game.current = [];
+  return { ok: true };
 }
 
-// Pass: reset the streak and redraw the whole rack, keeping history.
+// Base points for a word: every letter after the free link letter scores.
+export function basePoints(word) {
+  let total = 0;
+  for (const letter of word.slice(1)) total += letterPoints(letter);
+  return total;
+}
+
+// What the current word would score if played now, or null when it is not
+// a word at all. The renderer shows this as a live preview.
+export function currentPreview(game) {
+  const word = currentWord(game);
+  if (word.length < CONFIG.minWordLength) return null;
+  if (word[0] !== linkLetter(game)) return null;
+  if (!isWord(word)) return null;
+  const mult = multiplierFor(game.chain);
+  return { word, points: basePoints(word) * mult, mult };
+}
+
+// Play the word on the line. Validates, scores, chains, refills the rack,
+// and rescues a dead rack without breaking the chain.
+export function playCurrent(game) {
+  if (game.status !== 'playing') return { ok: false, reason: 'not playing' };
+  const word = currentWord(game);
+  if (word.length < CONFIG.minWordLength) {
+    return { ok: false, reason: `words need at least ${CONFIG.minWordLength} letters` };
+  }
+  if (word[0] !== linkLetter(game)) {
+    return { ok: false, reason: `words must start with ${linkLetter(game)}` };
+  }
+  if (!isWord(word)) return { ok: false, reason: `${word} is not in the word list` };
+  const spent = game.current
+    .filter((e) => e.tileIndex >= 0)
+    .map((e) => e.tileIndex);
+  if (!canFormTail(game.rack, word)) {
+    return { ok: false, reason: 'those tiles are not in your rack' };
+  }
+  const mult = multiplierFor(game.chain);
+  const points = basePoints(word) * mult;
+  const bonus = word.length >= CONFIG.longWordLength
+    ? CONFIG.longWordBonusSeconds
+    : 0;
+  game.score += points;
+  game.chain += 1;
+  game.bestChain = Math.max(game.bestChain, game.chain);
+  game.best = Math.max(game.best, points);
+  if (word.length > game.longest.length) game.longest = word;
+  game.words.push(word);
+  game.timeLeft += bonus;
+  game.lastGain = { word, points, mult, bonusSeconds: bonus };
+  note(game, bonus > 0
+    ? `${word} +${points} x${mult} — long word, +${bonus}s`
+    : `${word} +${points} x${mult}`);
+  // Spend the tiles, refill, and keep the round alive.
+  const spentTiles = spent.map((i) => game.rack[i]);
+  game.rack = game.rack.filter((_, i) => !spent.includes(i));
+  game.rack = refillRack(game.rack, spentTiles, game.bag, game.rng);
+  game.anchor = word;
+  game.current = [];
+  if (!findPlayableWord(game.rack, linkLetter(game))) {
+    game.rack = ensurePlayable(dealRack(game.rng).rack, linkLetter(game), game.rng);
+    note(game, 'No word possible — fresh rack, chain stands');
+  }
+  return { ok: true, word, points, mult, bonusSeconds: bonus };
+}
+
+// Pass: give up on this anchor, take a fresh one, and lose the chain.
 export function passTurn(game) {
-  game.streak = 0;
-  game.chainMult = 1;
-  game.lastGain = 0;
-  redrawRack(game.rack, game.random);
-  ensurePlayable(game);
-  game.message = 'Passed — chain reset, fresh rack.';
-  return true;
+  if (game.status !== 'playing') return { ok: false, reason: 'not playing' };
+  game.anchor = pickAnchor(game.rng, game.anchor);
+  game.chain = 0;
+  game.current = [];
+  const dealt = dealRack(game.rng);
+  game.rack = dealt.rack;
+  game.bag = dealt.bag;
+  game.rack = ensurePlayable(game.rack, linkLetter(game), game.rng);
+  note(game, `Passed — fresh anchor ${game.anchor}, chain reset`);
+  return { ok: true };
 }
 
-// Spend the single free redraw; the chain stands.
-export function redrawOnce(game) {
-  if (game.redrawsLeft <= 0) return false;
+// Redraw the rack once per round. The chain and the anchor survive.
+export function redrawRack(game) {
+  if (game.status !== 'playing') return { ok: false, reason: 'not playing' };
+  if (game.redrawsLeft <= 0) return { ok: false, reason: 'redraw already used' };
   game.redrawsLeft -= 1;
-  redrawRack(game.rack, game.random);
-  ensurePlayable(game);
-  game.message = 'Rack redrawn — chain stands.';
-  return true;
+  game.current = [];
+  const dealt = dealRack(game.rng);
+  game.rack = dealt.rack;
+  game.bag = dealt.bag;
+  game.rack = ensurePlayable(game.rack, linkLetter(game), game.rng);
+  note(game, 'Rack redrawn — chain kept');
+  return { ok: true };
 }
 
-// Advance the clock; true once the round is over.
-export function tick(game, dt) {
-  if (game.status !== 'play') return false;
-  game.timeLeft -= dt;
+// The clock: one tick of dt seconds. At zero the round is over.
+export function tick(game, dtSeconds) {
+  if (game.status !== 'playing') return;
+  game.timeLeft -= dtSeconds;
   if (game.timeLeft <= 0) {
     game.timeLeft = 0;
     game.status = 'over';
-    return true;
+    note(game, `Time! Final score ${game.score}`);
   }
-  return false;
 }
 
-// Reset everything and begin a new round.
-export function startRound(game) {
-  game.score = 0;
-  game.streak = 0;
-  game.chainMult = 1;
-  game.chain = [];
-  game.timeLeft = ROUND_SECONDS;
-  game.wordsPlayed = 0;
-  game.bestChain = 0;
-  game.longestWord = '';
-  game.redrawsLeft = 1;
-  game.lastGain = 0;
-  game.lastWord = '';
-  game.message = '';
-  game.anchor = pickAnchor(game);
-  for (const tile of game.rack.tiles) game.rack.discard.push(tile.letter);
-  game.rack.tiles = [];
-  refillRack(game.rack, game.random);
-  ensurePlayable(game);
-  game.status = 'play';
-  return game;
+// End the round right now (used by the staged end screenshot).
+export function endRound(game) {
+  game.timeLeft = 0;
+  game.status = 'over';
+  note(game, `Time! Final score ${game.score}`);
+}
+
+// The longest word this rack can play right now, or null. The autopilot
+// and the staged screenshots play through this helper.
+export function findWord(game) {
+  return findPlayableWord(game.rack, linkLetter(game));
 }

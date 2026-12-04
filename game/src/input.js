@@ -1,104 +1,72 @@
-// Wire keyboard + click controls to game callbacks; returns { detach() }.
-// Note: every letter key types a letter, so pause and mute live on buttons only
-// (a P or M keypress is a letter tile, never a shortcut).
-export function createInput(callbacks) {
-  const cb = callbacks || {};
-  const bound = [];
+// LINKWORD input: keyboard and mouse, one thin layer over the rules.
+// Every key and click becomes a call into chain.js; the handlers decide
+// what the player sees and hears after each action.
+import {
+  typeLetter, backspace, clearCurrent, playCurrent, passTurn, redrawRack,
+} from './chain.js';
 
-  // Invoke a callback if it exists.
-  function fire(name, arg) {
-    const fn = cb[name];
-    if (typeof fn === 'function') fn(arg);
+// Wire the page's keys and buttons to the game. Handlers:
+//   afterAction(result) — after any move, so the page can render and sound
+//   startRound()        — begin (or restart) a round
+//   togglePause()       — pause or resume
+//   toggleMute()        — flip the sound switch
+export function attachInput(game, handlers) {
+  function act(result) {
+    handlers.afterAction(result);
   }
 
-  // Attach a listener and remember it for detach().
-  function on(target, type, fn, opts) {
-    if (!target || !target.addEventListener) return;
-    target.addEventListener(type, fn, opts);
-    bound.push([target, type, fn, opts]);
-  }
+  // Clicks on rack tiles type that tile's letter.
+  document.getElementById('rack').addEventListener('click', (event) => {
+    const tile = event.target.closest('.tile');
+    if (!tile) return;
+    act(typeLetter(game, tile.dataset.letter));
+  });
 
-  // Attach a click handler to an element by id, skipping missing ones.
-  function click(id, name) {
+  // The control buttons.
+  const bind = (id, fn) => {
     const el = document.getElementById(id);
-    if (!el) return;
-    on(el, 'click', (e) => {
-      e.preventDefault();
-      fire(name);
-    });
-  }
+    if (el) el.addEventListener('click', () => act(fn()));
+  };
+  bind('btn-start', () => handlers.startRound());
+  bind('btn-start-title', () => handlers.startRound());
+  bind('btn-again', () => handlers.startRound());
+  bind('btn-pass', () => passTurn(game));
+  bind('btn-redraw', () => redrawRack(game));
+  bind('btn-clear', () => clearCurrent(game));
+  bind('btn-pause', () => handlers.togglePause());
+  bind('btn-mute', () => handlers.toggleMute());
 
-  // True when the event target is a text entry field.
-  function isTyping(target) {
-    if (!target) return false;
-    const tag = (target.tagName || '').toLowerCase();
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable === true;
-  }
-
-  // Global keyboard shortcuts: letters type, Backspace/Enter/Escape edit and submit.
-  function onKey(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (isTyping(e.target)) return;
-    const k = e.key;
-    if (k === 'Backspace') {
-      e.preventDefault();
-      fire('onBackspace');
-      return;
-    }
-    if (k === 'Enter') {
-      e.preventDefault();
-      fire('onSubmit');
-      return;
-    }
-    if (k === 'Escape') {
-      e.preventDefault();
-      fire('onClear');
-      return;
-    }
-    if (typeof k !== 'string' || k.length !== 1) return;
-    if (!/^[a-zA-Z]$/.test(k)) return;
-    e.preventDefault();
-    fire('onLetter', k.toUpperCase());
-  }
-
-  on(window, 'keydown', onKey);
-
-  // Delegated rack clicks survive rack rebuilds.
-  const rack = document.getElementById('rack');
-  if (rack) {
-    on(rack, 'click', (e) => {
-      const tile = e.target && e.target.closest ? e.target.closest('.tile') : null;
-      if (!tile || !rack.contains(tile) || tile.disabled) return;
-      const letter = tile.getAttribute('data-letter');
-      if (!letter) return;
-      e.preventDefault();
-      fire('onLetter', letter.toUpperCase());
-    });
-  }
-
-  click('btn-submit', 'onSubmit');
-  click('btn-clear', 'onClear');
-  click('btn-pass', 'onPass');
-  click('btn-redraw', 'onRedraw');
-  click('btn-pause', 'onPause');
-  click('btn-resume', 'onPause');
-  click('btn-resume-round', 'onResume');
-  click('btn-mute', 'onMute');
-  click('btn-start', 'onStart');
-  click('btn-again', 'onAgain');
-  click('btn-howto', 'onHowto');
-
-  // Remove every listener attached here.
-  function detach() {
-    for (const [target, type, fn, opts] of bound) {
-      try {
-        target.removeEventListener(type, fn, opts);
-      } catch (e) {
-        /* ignore */
+  // The keyboard. Every letter key types a letter; Enter plays the word,
+  // Backspace takes one back, Escape clears the line. Pause and mute are
+  // buttons only, because every letter key is already a tile.
+  document.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key;
+    if (game.status === 'title' || game.status === 'over') {
+      if (key === 'Enter' || key === ' ') {
+        event.preventDefault();
+        handlers.startRound();
       }
+      return;
     }
-    bound.length = 0;
-  }
-
-  return { detach };
+    if (game.status === 'paused') {
+      if (key === 'Escape' || key === 'p' || key === 'P') handlers.togglePause();
+      return;
+    }
+    if (/^[a-zA-Z]$/.test(key)) {
+      event.preventDefault();
+      act(typeLetter(game, key));
+    } else if (key === 'Enter') {
+      event.preventDefault();
+      act(playCurrent(game));
+    } else if (key === 'Backspace') {
+      event.preventDefault();
+      act(backspace(game));
+    } else if (key === 'Escape') {
+      event.preventDefault();
+      act(clearCurrent(game));
+    } else if (key === 'p' || key === 'P') {
+      handlers.togglePause();
+    }
+  });
 }

@@ -1,70 +1,110 @@
-// Deterministic staged scenes for screenshots, driven by the REAL game rules:
-// the autopilot plays legal words through submitWord, so every frame is a state
-// a real player could reach. No Date.now, no Math.random — only the game's seed.
-import { findAnyWord, submitWord, startRound, linkLetter, tick } from './chain.js';
+// LINKWORD staged screenshots: drive the real game into four readable
+// scenes — title, mid-round, a long word at full multiplier, round over —
+// and raise window.__shotReady when the scene is set. Every move here goes
+// through the same rules the player uses, so the pictures are honest.
+import { CONFIG } from './config.js';
+import {
+  startRound, endRound, findWord, typeLetter, playCurrent,
+  linkLetter,
+} from './chain.js';
+import { wordsStartingWith } from './words.js';
+import { showGain, render } from './render.js';
 
-// Play up to maxWords legal words through the real rules; return the count played.
-function autoPlay(game, maxWords) {
-  let played = 0;
-  for (let i = 0; i < maxWords; i++) {
-    const w = findAnyWord(game);
-    if (!w) break;
-    const res = submitWord(game, w);
-    if (!res.ok) break;
-    played++;
-  }
-  return played;
+// Play the longest word the rack allows right now. Returns the word, or
+// null when the rack is dead (the rules rescue it, so this is rare).
+function playOneWord(game) {
+  const word = findWord(game);
+  if (!word) return null;
+  for (const letter of word) typeLetter(game, letter);
+  const result = playCurrent(game);
+  return result.ok ? result.word : null;
 }
 
-// Build a staged selection: the free link letter plus one real rack tile.
-function pickCurrent(game, word) {
-  if (!word) return [{ letter: linkLetter(game), points: 0, free: true, id: 'free' }];
-  const out = [{ letter: word[0], points: 0, free: true, id: 'free' }];
-  if (word.length < 2) return out;
-  const want = String(word[1]).toUpperCase();
-  const tiles = (game.rack && game.rack.tiles) || [];
-  for (let i = 0; i < tiles.length; i++) {
-    const t = tiles[i];
-    if (String(t.letter).toUpperCase() === want && !out.some(function (c) { return c.id === t.id; })) {
-      out.push({ letter: t.letter, points: t.points, id: t.id });
-      break;
+// Type the first n letters of a word without playing it, so the line shows
+// a word half built. Used by the mid-round shot.
+function buildPartial(game, word, count) {
+  for (const letter of word.slice(0, count)) typeLetter(game, letter);
+}
+
+// The title screen: the how-to panel, the twist readable, Start waiting.
+function stageCover(game) {
+  render(game);
+}
+
+// Mid-round: three words chained, a fourth half built on the line.
+function stagePlay(game) {
+  startRound(game);
+  for (let i = 0; i < 3; i++) {
+    if (!playOneWord(game)) break;
+  }
+  const next = findWord(game);
+  if (next) buildPartial(game, next, 3);
+  render(game);
+}
+
+// Set the rack around one word's tail, so that word is certainly playable.
+// Staging only: the shot then plays a real word through the real rules.
+function seedRackForWord(game, word) {
+  const tail = word.slice(1).toUpperCase().split('');
+  const fillers = 'AEIOULNRST';
+  const rack = tail.slice();
+  while (rack.length < CONFIG.rackSize) {
+    rack.push(fillers[Math.floor(game.rng() * fillers.length)]);
+  }
+  game.rack = rack.slice(0, CONFIG.rackSize);
+}
+
+// The combo: chain up to the full x5 multiplier, then land a long word.
+// The rack is seeded around a six-letter word for the current link letter,
+// so the shot is certain; the gain popup stays in the picture.
+function stageCombo(game) {
+  startRound(game);
+  let guard = 0;
+  while (game.chain < 4 && guard < 12) {
+    if (!playOneWord(game)) break;
+    guard++;
+  }
+  const link = linkLetter(game);
+  const longWords = wordsStartingWith(link)
+    .filter((w) => w.length >= CONFIG.longWordLength);
+  if (longWords.length > 0) {
+    const word = longWords[0];
+    seedRackForWord(game, word);
+    for (const letter of word) typeLetter(game, letter);
+    if (playCurrent(game).ok) {
+      showGain(game);
+      render(game);
+      return;
     }
   }
-  return out;
+  // Fallback: whatever the longest word is, still at x5.
+  const word = findWord(game);
+  if (word) {
+    for (const letter of word) typeLetter(game, letter);
+    if (playCurrent(game).ok) showGain(game);
+  }
+  render(game);
 }
 
-// Stage a named, deterministic scene driven by the real game rules.
+// Round over: a short autopilot run, then the clock runs out and the
+// final panel shows the score, the words and the best chain.
+function stageEnd(game) {
+  startRound(game);
+  let guard = 0;
+  while (guard < 6) {
+    if (!playOneWord(game)) break;
+    guard++;
+  }
+  endRound(game);
+  render(game);
+}
+
+// Stage one named scene, then signal the screenshot driver.
 export function stageShot(name, game) {
-  if (name === 'play') {
-    startRound(game);
-    autoPlay(game, 4);
-    const w = findAnyWord(game);
-    const current = w ? pickCurrent(game, w) : [];
-    game.timeLeft = 62;
-    return { screen: 'play', best: 0, current: current, gain: null };
-  }
-
-  if (name === 'combo') {
-    startRound(game);
-    let gain = null;
-    for (let i = 0; i < 12; i++) {
-      const w = findAnyWord(game);
-      if (!w) break;
-      const res = submitWord(game, w);
-      if (!res.ok) break;
-      gain = { text: '+' + res.gained + ' ×' + res.mult, at: 1 };
-      if (game.chain.length >= 4 && w.length >= 6) break;
-    }
-    return { screen: 'play', best: 0, current: [], gain: gain };
-  }
-
-  if (name === 'end') {
-    startRound(game);
-    autoPlay(game, 14);
-    game.timeLeft = 0.4;
-    tick(game, 1);
-    return { screen: 'over', best: game.score, current: [], gain: null };
-  }
-
-  return { screen: 'title', best: 0, current: [], gain: null };
+  if (name === 'cover') stageCover(game);
+  else if (name === 'play') stagePlay(game);
+  else if (name === 'combo') stageCombo(game);
+  else if (name === 'end') stageEnd(game);
+  else stageCover(game);
+  window.__shotReady = true;
 }

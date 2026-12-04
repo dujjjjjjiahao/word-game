@@ -1,72 +1,98 @@
-// The tile bag and the 7-tile rack: drawing, refilling, redrawing, taking tiles.
-import { LETTER_POINTS, BAG, RACK_SIZE } from './config.js';
+// The rack: a hand of tiles drawn from the letter bag, and the question the
+// game asks after every deal — can this rack play any word at all?
+import { BAG_COUNTS, CONFIG } from './config.js';
+import { shuffle } from './random.js';
+import { wordsStartingWith } from './words.js';
 
-let idCounter = 0;
-
-// In-place Fisher-Yates shuffle driven by the injected random source.
-function shuffle(list, random) {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = random.nextInt(i + 1);
-    const tmp = list[i];
-    list[i] = list[j];
-    list[j] = tmp;
-  }
-  return list;
-}
-
-// Build a full shuffled bag with an empty rack and discard.
-export function createRack(random) {
+// Build a fresh bag: every tile the counts call for, shuffled.
+export function buildBag(rng) {
   const bag = [];
-  for (const letter of Object.keys(BAG)) {
-    for (let i = 0; i < BAG[letter]; i++) bag.push(letter);
+  for (const [letter, count] of Object.entries(BAG_COUNTS)) {
+    for (let i = 0; i < count; i++) bag.push(letter);
   }
-  shuffle(bag, random);
-  return { bag, discard: [], tiles: [] };
+  return shuffle(rng, bag);
 }
 
-// Draw n tiles into the rack, reshuffling the discard when the bag empties.
-export function drawTiles(rack, n, random) {
+// Draw up to n tiles from the bag; the bag shrinks as tiles leave it.
+export function drawTiles(bag, n) {
   const drawn = [];
-  for (let i = 0; i < n; i++) {
-    if (rack.bag.length === 0) {
-      if (rack.discard.length === 0) break;
-      rack.bag = shuffle(rack.discard, random);
-      rack.discard = [];
-    }
-    const letter = rack.bag.pop();
-    const tile = { id: ++idCounter, letter, points: LETTER_POINTS[letter] || 0 };
-    rack.tiles.push(tile);
-    drawn.push(tile);
-  }
+  while (drawn.length < n && bag.length > 0) drawn.push(bag.pop());
   return drawn;
 }
 
-// Top the rack up to RACK_SIZE tiles.
-export function refillRack(rack, random) {
-  const need = RACK_SIZE - rack.tiles.length;
-  return need > 0 ? drawTiles(rack, need, random) : [];
+// Deal a full rack from a fresh bag. Returns { rack, bag }.
+export function dealRack(rng) {
+  const bag = buildBag(rng);
+  const rack = drawTiles(bag, CONFIG.rackSize);
+  return { rack, bag };
 }
 
-// Discard every rack tile and draw a fresh full rack.
-export function redrawRack(rack, random) {
-  for (const tile of rack.tiles) rack.discard.push(tile.letter);
-  rack.tiles = [];
-  return drawTiles(rack, RACK_SIZE, random);
+// Count how many of each letter a list of tiles holds.
+export function letterCounts(tiles) {
+  const counts = {};
+  for (const t of tiles) counts[t] = (counts[t] || 0) + 1;
+  return counts;
 }
 
-// Remove and return the first tile matching each requested letter.
-export function takeTiles(rack, letters) {
-  const taken = [];
-  for (const letter of letters) {
-    const index = rack.tiles.findIndex((t) => t.letter === letter);
-    if (index === -1) continue;
-    taken.push(rack.tiles.splice(index, 1)[0]);
+// Can this rack form the tail of a word (everything after its first letter)?
+// The first letter is the link letter: free, never a rack tile.
+export function canFormTail(rack, word) {
+  const counts = letterCounts(rack);
+  for (const letter of word.slice(1).toUpperCase()) {
+    if (!counts[letter]) return false;
+    counts[letter]--;
   }
-  return taken;
+  return true;
 }
 
-// Put previously taken tiles back into the rack.
-export function returnTiles(rack, tiles) {
-  for (const tile of tiles) rack.tiles.push(tile);
-  return rack.tiles;
+// The longest word this rack can play off the given link letter, or null
+// when the rack is dead. Longest first, so the autopilot plays big.
+export function findPlayableWord(rack, linkLetter) {
+  const candidates = wordsStartingWith(linkLetter);
+  let best = null;
+  for (const word of candidates) {
+    if (word.length < CONFIG.minWordLength) continue;
+    if (!canFormTail(rack, word)) continue;
+    if (!best || word.length > best.length) best = word;
+  }
+  return best;
+}
+
+// Any word at all for this rack and link letter?
+export function hasPlayableWord(rack, linkLetter) {
+  return findPlayableWord(rack, linkLetter) !== null;
+}
+
+// Refill the rack to full size after tiles were spent, drawing from the bag.
+// When the bag runs dry, the spent tiles are shuffled back in as a new bag.
+export function refillRack(rack, spent, bag, rng) {
+  const fresh = drawTiles(bag, CONFIG.rackSize - rack.length);
+  const next = rack.concat(fresh);
+  if (next.length < CONFIG.rackSize && bag.length === 0) {
+    // Out of tiles entirely: recycle the spent ones.
+    const recycled = shuffle(rng, spent.slice());
+    while (next.length < CONFIG.rackSize && recycled.length > 0) {
+      next.push(recycled.pop());
+    }
+  }
+  return next;
+}
+
+// Keep redrawing the whole rack until one can play, or give up and build a
+// rack around a real word instead. The game never hands the player a dead
+// rack: a round always opens with a word to play.
+export function ensurePlayable(rack, linkLetter, rng) {
+  let current = rack.slice();
+  for (let attempt = 0; attempt < CONFIG.maxRescueTries; attempt++) {
+    if (hasPlayableWord(current, linkLetter)) return current;
+    current = drawTiles(buildBag(rng), CONFIG.rackSize);
+  }
+  // Last resort: pick a word for this link letter and seed the rack with it.
+  const starters = wordsStartingWith(linkLetter);
+  const word = starters[Math.floor(rng() * starters.length)];
+  const seeded = word.slice(1).toUpperCase().split('');
+  while (seeded.length < CONFIG.rackSize) {
+    seeded.push('AEIOULNRST'[Math.floor(rng() * 10)]);
+  }
+  return seeded.slice(0, CONFIG.rackSize);
 }
