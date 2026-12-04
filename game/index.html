@@ -6,178 +6,175 @@
 <link rel="icon" href="data:,">
 <title>LINKWORD — chain words, keep the link alive</title>
 <style>
-:root{
-  --bg:#0e1420; --panel:#16202f; --text:#e8eef7; --muted:#93a3b8;
-  --accent:#2dd4bf; --gold:#f5c542; --danger:#f87171; --line:#243349;
-}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{
-  background:var(--bg); color:var(--text); min-height:100vh;
-  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  display:flex; justify-content:center;
-}
-.wrap{width:100%; max-width:920px; padding:18px; display:flex; flex-direction:column; gap:14px}
-header h1{margin:0; font-size:34px; letter-spacing:.14em; color:var(--accent)}
-header p{margin:4px 0 0; color:var(--muted); font-size:14px}
-.panel{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
-.label{font-size:11px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase}
-.hud{display:grid; grid-template-columns:repeat(5,1fr); gap:10px}
-.fig{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px 10px; text-align:center}
-.fig .val{font-size:24px; font-weight:700; font-variant-numeric:tabular-nums}
-#timer.low{color:var(--danger)}
-#mult{color:var(--accent)}
-#best{color:var(--gold)}
-.row{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
-.row>.label{min-width:64px}
-#chain-bar{flex:1; min-height:26px; font-size:18px; font-weight:600; letter-spacing:.08em; line-height:1.5; word-spacing:.2em}
-#chain-bar .link{color:var(--gold)}
-#anchor-word{font-size:26px; font-weight:700; letter-spacing:.18em}
-#anchor-word .link{color:var(--gold)}
-#anchor-note{color:var(--muted); font-size:13px}
-#current-word{display:flex; gap:6px; min-height:56px; align-items:center; flex:1; flex-wrap:wrap}
-#current-word .ctile{
-  width:48px; height:56px; border-radius:10px; border:1px solid var(--line);
-  background:#1d2a3d; color:var(--text); font-size:26px; font-weight:700;
-  display:flex; align-items:center; justify-content:center;
-}
-#current-word .ctile.free{border-color:var(--gold); color:var(--gold); background:#2a2416}
-#current-word .ctile.ghost{opacity:.45; border-style:dashed}
-#current-word .dots{color:var(--muted); font-size:22px}
-#current-preview{color:var(--muted); font-size:13px; min-width:120px; text-align:right}
-#rack{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
-#rack button{
-  width:64px; height:72px; border-radius:12px; border:1px solid var(--line);
-  background:#1d2a3d; color:var(--text); font:700 26px/1 system-ui,sans-serif;
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer;
-}
-#rack button:hover{border-color:var(--accent)}
-#rack button.used,#rack button[disabled]{opacity:.35; cursor:default}
-#rack button small{font:600 11px/1 system-ui,sans-serif; color:var(--muted)}
-#message{min-height:22px; color:var(--muted); font-size:14px; text-align:center}
-#gain-pop{
-  position:absolute; left:50%; transform:translateX(-50%); top:-4px;
-  color:var(--accent); font-weight:700; font-size:20px; pointer-events:none; opacity:0; transition:opacity .2s;
-}
-#gain-pop.show{opacity:1}
-.stage{position:relative}
-.controls{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
-button{
-  font:600 14px/1 system-ui,sans-serif; color:var(--text); background:#1d2a3d;
-  border:1px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer;
-}
-button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent); color:#08221f; border-color:var(--accent)}
-button.warn{color:var(--danger)}
-.rules{color:var(--muted); font-size:12.5px; text-align:center}
-#overlay{position:fixed; inset:0; background:rgba(8,12,20,.82); display:flex; align-items:center; justify-content:center; padding:18px; z-index:10}
-#overlay[hidden]{display:none}
-#overlay>section{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; max-width:640px; width:100%; max-height:88vh; overflow:auto}
-#overlay>section[hidden]{display:none}
-#overlay h2{margin:0 0 10px; color:var(--accent); font-size:22px}
-#overlay ol{margin:0 0 12px; padding-left:22px; color:var(--text); font-size:14px}
-#overlay ol li{margin:5px 0}
-#overlay .keys{color:var(--muted); font-size:13px; margin:0 0 14px}
-.endfigs{display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; margin-bottom:14px}
-.endfigs .fig .val{font-size:20px}
-.sr{position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0}
-@media (max-width:620px){
-  .hud{grid-template-columns:repeat(3,1fr)}
-  header h1{font-size:28px}
-  #rack button{width:52px; height:62px; font-size:22px}
-  #current-word .ctile{width:40px; height:48px; font-size:22px}
-}
+  :root {
+    --bg: #0e1420;
+    --panel: #16202f;
+    --line: #263449;
+    --text: #e8eef6;
+    --dim: #93a4b8;
+    --teal: #2dd4bf;
+    --teal-dim: #1a7a6e;
+    --gold: #f5c542;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  #app { max-width: 780px; margin: 0 auto; padding: 20px 20px 40px; }
+  header { text-align: center; margin-bottom: 8px; }
+  h1 { margin: 0; font-size: 44px; letter-spacing: 6px; font-weight: 800; }
+  h1 .link { color: var(--gold); }
+  .tagline { margin: 2px 0 0; color: var(--dim); font-size: 15px; letter-spacing: 1px; }
+  #hud {
+    display: flex; gap: 12px; margin: 18px 0 12px;
+  }
+  .stat {
+    flex: 1; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; text-align: center;
+  }
+  .stat .label { display: block; font-size: 11px; letter-spacing: 2px; color: var(--dim); }
+  .stat .value { display: block; font-size: 30px; font-weight: 700; line-height: 1.2; }
+  #board {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px; position: relative;
+  }
+  .row { display: flex; align-items: baseline; gap: 10px; margin: 6px 0; }
+  .row .label { font-size: 11px; letter-spacing: 2px; color: var(--dim); min-width: 64px; }
+  #anchor-word { font-size: 30px; font-weight: 700; letter-spacing: 3px; }
+  #anchor-word .link { color: var(--gold); }
+  #chain-bar {
+    font-size: 15px; color: var(--teal); min-height: 22px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #current-word { font-size: 34px; font-weight: 700; letter-spacing: 4px; min-height: 44px; }
+  #current-word .free { color: var(--gold); }
+  #preview { font-size: 16px; color: var(--teal); font-weight: 600; }
+  #rack { display: flex; gap: 8px; margin: 16px 0 4px; flex-wrap: wrap; }
+  .tile {
+    width: 56px; height: 62px; border-radius: 8px; cursor: pointer;
+    background: #22304a; border: 1px solid var(--line); color: var(--text);
+    position: relative; font-family: inherit; padding: 0;
+  }
+  .tile:hover { border-color: var(--teal); }
+  .tile .face { font-size: 26px; font-weight: 700; line-height: 62px; }
+  .tile .points {
+    position: absolute; right: 5px; bottom: 3px; font-size: 11px; color: var(--dim);
+  }
+  .tile.used { opacity: 0.35; }
+  #gain-popup {
+    position: absolute; right: 20px; top: 14px; font-size: 22px; font-weight: 800;
+    color: var(--gold);
+  }
+  #controls { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap; }
+  button.action {
+    flex: 1; min-width: 90px; padding: 11px 8px; border-radius: 9px; cursor: pointer;
+    background: var(--teal-dim); border: 1px solid var(--teal); color: #eafffb;
+    font-size: 14px; font-weight: 600; font-family: inherit;
+  }
+  button.action:hover:not(:disabled) { background: var(--teal); color: #06231f; }
+  button.action:disabled { opacity: 0.4; cursor: default; }
+  #btn-start { background: var(--teal); color: #06231f; }
+  #message { min-height: 22px; margin: 6px 0; font-size: 15px; color: var(--teal); }
+  #log { color: var(--dim); font-size: 13px; min-height: 60px; }
+  .log-line { padding: 1px 0; }
+  #overlay {
+    position: fixed; inset: 0; background: rgba(6, 10, 18, 0.88);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  /* The display above would otherwise beat the hidden attribute. */
+  #overlay[hidden] { display: none; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    max-width: 560px; width: calc(100% - 40px); padding: 28px 30px; text-align: center;
+  }
+  .panel h2 { margin: 0 0 6px; font-size: 30px; letter-spacing: 3px; }
+  .panel h2 .link { color: var(--gold); }
+  .panel p { color: var(--dim); font-size: 15px; line-height: 1.55; margin: 8px 0; }
+  .panel .rules { text-align: left; margin: 14px auto; max-width: 460px; }
+  .panel .rules li { margin: 6px 0; font-size: 15px; line-height: 1.5; }
+  .panel .rules b { color: var(--text); }
+  .panel .rules .gold { color: var(--gold); font-weight: 700; }
+  .panel .big { font-size: 52px; font-weight: 800; margin: 6px 0; }
+  .panel .stats { display: flex; gap: 10px; margin: 16px 0; }
+  .panel .stats .stat { padding: 8px 6px; }
+  .panel .stats .value { font-size: 22px; }
+  .panel button.action { min-width: 180px; padding: 13px 20px; font-size: 16px; margin-top: 8px; }
+  .hint { font-size: 13px; color: var(--dim); margin-top: 10px; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div id="app">
   <header>
-    <h1>LINKWORD</h1>
-    <p>Chain words by their last letter — the link letter is always FREE.</p>
+    <h1>LINK<span class="link">WORD</span></h1>
+    <p class="tagline">chain words, keep the link alive</p>
   </header>
 
-  <div class="hud">
-    <div class="fig"><div class="label">Score</div><div class="val" id="score">0</div></div>
-    <div class="fig"><div class="label">Chain</div><div class="val" id="mult">×1</div></div>
-    <div class="fig"><div class="label">Time</div><div class="val" id="timer">1:30</div></div>
-    <div class="fig"><div class="label">Best</div><div class="val" id="best">0</div></div>
-    <div class="fig"><div class="label">Words</div><div class="val" id="played">0</div></div>
-  </div>
+  <section id="hud" aria-label="Score, chain and time">
+    <div class="stat"><span class="label">SCORE</span><span class="value" id="score">0</span></div>
+    <div class="stat"><span class="label">MULTIPLIER</span><span class="value" id="mult">x1</span></div>
+    <div class="stat"><span class="label">TIME</span><span class="value" id="timer">1:30</span></div>
+  </section>
 
-  <div class="panel row">
-    <div class="label">Chain</div>
-    <div id="chain-bar"></div>
-  </div>
+  <section id="board">
+    <div id="gain-popup" hidden></div>
+    <div class="row"><span class="label">ANCHOR</span><span id="anchor-word"></span></div>
+    <div class="row"><span class="label">CHAIN</span><span id="chain-bar">—</span></div>
+    <div class="row"><span class="label">WORD</span><span id="current-word"></span><span id="preview"></span></div>
+    <div id="rack" aria-label="Your tiles"></div>
+  </section>
 
-  <div class="panel row">
-    <div class="label">Anchor</div>
-    <div id="anchor-word">LINKWORD</div>
-    <div id="anchor-note">Start your word with the gold letter — it's free.</div>
-  </div>
+  <section id="controls">
+    <button class="action" id="btn-start" type="button">Start round</button>
+    <button class="action" id="btn-pass" type="button">Pass</button>
+    <button class="action" id="btn-redraw" type="button">Redraw (1 left)</button>
+    <button class="action" id="btn-clear" type="button">Clear</button>
+    <button class="action" id="btn-pause" type="button">Pause</button>
+    <button class="action" id="btn-mute" type="button">Sound: on</button>
+  </section>
 
-  <div class="panel row stage">
-    <div id="current-word"></div>
-    <div id="current-preview"></div>
-    <div id="gain-pop"></div>
-  </div>
-
-  <div class="panel">
-    <div id="rack"></div>
-  </div>
-
-  <div id="message"></div>
-
-  <div class="controls">
-    <button id="btn-submit" class="primary">Play word (Enter)</button>
-    <button id="btn-clear">Clear (Esc)</button>
-    <button id="btn-pass" class="warn">Pass — break chain</button>
-    <button id="btn-redraw">Redraw rack (1/round)</button>
-    <button id="btn-pause">Pause</button>
-    <button id="btn-mute">Sound: on</button>
-    <button id="btn-howto">How to play</button>
-  </div>
-
-  <div class="rules">Link letter is FREE · chain multiplies your points ×1→×5 · words of 6+ letters add +5s · 90 seconds a round</div>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div id="log" aria-label="Recent plays"></div>
 </div>
 
 <div id="overlay" hidden>
-  <section id="panel-title">
-    <h2>How to play LINKWORD</h2>
-    <ol>
-      <li>Every word must start with the anchor's last letter — that letter is FREE, it never costs a tile.</li>
-      <li>Build words from your 7-tile rack: type letters or click tiles, Enter to play.</li>
-      <li>Longer words score more; each word in a row raises your chain multiplier ×1 → ×5.</li>
-      <li>Words of 6+ letters add +5 seconds.</li>
-      <li>Pass breaks the chain and refills your rack; one free Redraw per round keeps the chain.</li>
-      <li>Stuck with no word? The rack refills free and your chain stands.</li>
-      <li>90 seconds — chain as far as you can.</li>
-    </ol>
-    <p class="keys">Type or click letters · Enter play · Backspace remove · Esc clear</p>
-    <div class="controls">
-      <button id="btn-start" class="primary">Start round</button>
-      <button id="btn-resume-round" hidden>Resume round</button>
-    </div>
-  </section>
-
-  <section id="panel-pause" hidden>
+  <div class="panel" id="panel-title">
+    <h2>LINK<span class="link">WORD</span></h2>
+    <p>Chain words, keep the link alive. Ninety seconds on the clock.</p>
+    <ul class="rules">
+      <li><b>The twist:</b> every word must start with the anchor's last letter — the <span class="gold">link letter</span> — and that letter is <b>free</b>: it never costs a tile and scores nothing.</li>
+      <li>Play a word and it becomes the new anchor, so the link letter keeps moving.</li>
+      <li>Points are Scrabble-style, times a chain multiplier that climbs <b>x1 → x5</b>.</li>
+      <li>Words of 6+ letters buy <b>+5 seconds</b>. The clock is the only way to lose.</li>
+      <li><b>Pass</b> takes a fresh anchor and resets the chain. One free <b>Redraw</b> per round keeps the chain.</li>
+      <li>Stuck with a dead rack? The game deals a fresh one and the chain stands.</li>
+    </ul>
+    <p><b>Controls:</b> type letters or click tiles · Enter plays the word · Backspace takes one back · Esc clears the line</p>
+    <button class="action" id="btn-start-title" type="button">Start round</button>
+    <p class="hint">Press Enter or click Start round to play.</p>
+  </div>
+  <div class="panel" id="panel-pause" hidden>
     <h2>Paused</h2>
-    <div class="controls"><button id="btn-resume" class="primary">Resume</button></div>
-  </section>
-
-  <section id="panel-end" hidden>
-    <h2>Round over</h2>
-    <div class="endfigs">
-      <div class="fig"><div class="label">Final score</div><div class="val" id="final-score">0</div></div>
-      <div class="fig"><div class="label">Words</div><div class="val" id="final-words">0</div></div>
-      <div class="fig"><div class="label">Best chain</div><div class="val" id="final-chain">0</div></div>
-      <div class="fig"><div class="label">Longest word</div><div class="val" id="final-longest">—</div></div>
-      <div class="fig"><div class="label">Best</div><div class="val" id="final-best">0</div></div>
+    <p>The clock is stopped. Take a breath.</p>
+    <p class="hint">Press P or Esc, or the Pause button, to carry on.</p>
+  </div>
+  <div class="panel" id="panel-over" hidden>
+    <h2>Time!</h2>
+    <p>Your round is over. Here is how the chain went:</p>
+    <div class="big" id="final-score">0</div>
+    <div class="stats">
+      <div class="stat"><span class="label">WORDS</span><span class="value" id="final-words">0</span></div>
+      <div class="stat"><span class="label">BEST CHAIN</span><span class="value" id="final-chain">0</span></div>
+      <div class="stat"><span class="label">LONGEST</span><span class="value" id="final-longest">—</span></div>
+      <div class="stat"><span class="label">BEST WORD</span><span class="value" id="final-best">0</span></div>
     </div>
-    <div class="controls"><button id="btn-again" class="primary">Play again</button></div>
-  </section>
+    <button class="action" id="btn-again" type="button">Play again</button>
+    <p class="hint">Press Enter to play again.</p>
+  </div>
 </div>
 
-<p id="status" class="sr" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
